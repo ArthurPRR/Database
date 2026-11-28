@@ -1,66 +1,140 @@
-
-import glob
+import json
 import os
+import threading
+from typing import Any
+from urllib.parse import quote
 
-from database import Database
+from fastapi import Depends, FastAPI, HTTPException, Response
+
+try:
+    from .database import Database
+except ImportError:
+    from database import Database
 
 
-filename = "data/users.jsonl"
+def _parse_document_id(value: str) -> Any:
+    try:
+        return json.loads(value)
+    except json.JSONDecodeError:
+        return value
 
-# Nettoyage pour rendre l'exemple reproductible.
-paths = (
-    [filename, filename + ".metadata.json"]
-    + glob.glob(filename + ".*.index.json")
-    + glob.glob(filename + ".partition_*.jsonl")
-)
-for path in paths:
-    if os.path.exists(path):
-        os.remove(path)
 
-db = Database(filename)
-db.enable_partitioning(field="id", partition_count=2)
+def create_app(database_path: str | None = None) -> FastAPI:
+    app = FastAPI(title="JSONL Database API", version="1.0.0")
+    database: Database | None = None
+    database_lock = threading.RLock()
 
-# Ajout de documents dans la table.
-db.create({"id": 1, "name": "Alice", "age": 25})
-db.create({"id": 2, "name": "Bob", "age": 30})
-db.create({"id": 3, "name": "Charlie", "age": 22})
-db.create({"id": 4, "name": "Alice", "age": 28})
-db.create({"id": 5, "name": "Diana", "age": 35})
+    def get_database() -> Database:
+        nonlocal database
+        with database_lock:
+            if database is None:
+                filename = database_path or os.environ.get(
+                    "DB_FILE", "data/users.jsonl"
+                )
+                database = Database(filename)
+            return database
 
-# Création des index B-Tree.
-db.create_index("id")
-db.create_index("name")
+    @app.get("/health")
+    def health(db: Database = Depends(get_database)):
+        return {"status": "ok"}
 
-# Informations sur les index B-Tree.
-for field, partition_indexes in db.indexes.items():
-    for partition_id, index in partition_indexes.items():
-        print(
-            f"Index '{field}' partition {partition_id} : "
-            f"degré={index.degree}, "
-            f"racine avec {len(index.root.keys)} clé(s)"
+    @app.post("/documents", status_code=201)
+    def create_document(
+        document: dict[str, Any],
+        response: Response,
+        db: Database = Depends(get_database),
+    ):
+        if "id" not in document:
+            raise HTTPException(
+                status_code=400,
+                detail="Document must have an id",
+            )
+
+        with database_lock:
+            try:
+                db.create(document)
+            except ValueError as error:
+                status_code = (
+                    409
+                    if str(error) == "Document already exists"
+                    else 400
+                )
+                raise HTTPException(
+                    status_code=status_code,
+                    detail=str(error),
+                ) from error
+
+        encoded_id = quote(
+            json.dumps(
+                document["id"],
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ),
+            safe="",
         )
+        response.headers["Location"] = f"/documents/{encoded_id}"
+        return document
 
-# Recherche grâce aux index.
-print("Recherche par ID :", db.read(2))
-print("Recherche par nom :", db.read("Alice", field="name"))
-print("Recherche inexistante :", db.read(99))
+    @app.get("/documents/{document_id}")
+    def read_document(
+        document_id: str,
+        db: Database = Depends(get_database),
+    ):
+        value = _parse_document_id(document_id)
+        with database_lock:
+            document = db.read(value)
+        if document is None:
+            raise HTTPException(status_code=404, detail="Document not found")
+        return document
 
-# Mise à jour : les index sont reconstruits.
-db.update(2, {"name": "Robert", "age": 31})
-print("Après modification - ancien nom :", db.read("Bob", field="name"))
-print("Après modification - nouveau nom :", db.read("Robert", field="name"))
-print("Après modification - nouveau contenu :", db.read(2))
+    @app.patch("/documents/{document_id}")
+    def update_document(
+        document_id: str,
+        updates: dict[str, Any],
+        db: Database = Depends(get_database),
+    ):
+        value = _parse_document_id(document_id)
+        with database_lock:
+            try:
+                updated = db.update(value, updates)
+            except ValueError as error:
+                raise HTTPException(
+                    status_code=400,
+                    detail=str(error),
+                ) from error
+            if not updated:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Document not found",
+                )
+            return db.read(value)
 
-# Suppression : les index sont reconstruits.
-db.delete(1)
-print("Après suppression :", db.read(1))
+    @app.delete("/documents/{document_id}", status_code=204)
+    def delete_document(
+        document_id: str,
+        db: Database = Depends(get_database),
+    ):
+        value = _parse_document_id(document_id)
+        with database_lock:
+            if not db.delete(value):
+                raise HTTPException(
+                    status_code=404,
+                    detail="Document not found",
+                )
+        return Response(status_code=204)
 
-# Simulation d'un nouveau lancement : les index sont chargés depuis le disque.
-reloaded_db = Database(filename)
-print("Après rechargement :", reloaded_db.read("Charlie", field="name"))
-print("Tous les index chargés :", list(reloaded_db.indexes))
-print(
-    "Partitionnement restauré :",
-    reloaded_db.partition_field,
-    reloaded_db.partition_count,
-)
+    return app
+
+
+app = create_app()
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(
+        app,
+        host=os.environ.get("API_HOST", "0.0.0.0"),
+        port=int(os.environ.get("API_PORT", "8000")),
+        workers=1,
+    )

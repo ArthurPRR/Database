@@ -1,0 +1,15 @@
+services:
+  database:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DB_FILE: /data/users.jsonl
+      API_HOST: 0.0.0.0
+      API_PORT: "8000"
+    volumes:
+      - database-data:/data
+    restart: unless-stopped
+
+volumes:
+  database-data:
