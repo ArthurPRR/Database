@@ -1,15 +1,53 @@
 services:
-  database:
+  primary:
     build: .
     ports:
       - "8000:8000"
     environment:
       DB_FILE: /data/users.jsonl
+      DB_ROLE: primary
+      REPLICA_URLS: http://replica1:8000,http://replica2:8000
+      REPLICATION_TOKEN: ${REPLICATION_TOKEN:-local-dev-replication-token}
       API_HOST: 0.0.0.0
       API_PORT: "8000"
     volumes:
-      - database-data:/data
+      - primary-data:/data
+    depends_on:
+      replica1:
+        condition: service_healthy
+      replica2:
+        condition: service_healthy
+    restart: unless-stopped
+
+  replica1:
+    build: .
+    ports:
+      - "8001:8000"
+    environment:
+      DB_FILE: /data/users.jsonl
+      DB_ROLE: replica
+      REPLICATION_TOKEN: ${REPLICATION_TOKEN:-local-dev-replication-token}
+      API_HOST: 0.0.0.0
+      API_PORT: "8000"
+    volumes:
+      - replica1-data:/data
+    restart: unless-stopped
+
+  replica2:
+    build: .
+    ports:
+      - "8002:8000"
+    environment:
+      DB_FILE: /data/users.jsonl
+      DB_ROLE: replica
+      REPLICATION_TOKEN: ${REPLICATION_TOKEN:-local-dev-replication-token}
+      API_HOST: 0.0.0.0
+      API_PORT: "8000"
+    volumes:
+      - replica2-data:/data
     restart: unless-stopped
 
 volumes:
-  database-data:
+  primary-data:
+  replica1-data:
+  replica2-data:
