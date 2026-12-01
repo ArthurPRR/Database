@@ -27,3 +27,6 @@ src/data/*
 
 # Résultats des benchmarks
 results/*.csv
+
+# Fichiers XML (Trop volumineux pour être suivis par Git)
+*.xml
