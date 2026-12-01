@@ -2,7 +2,7 @@ import os
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
 
@@ -26,10 +26,31 @@ class DatabaseApiTest(unittest.TestCase):
         self.client.close()
         self.directory.cleanup()
 
+    def test_replication_timeout_is_configurable(self):
+        response = Mock()
+        response.status = 200
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+        with patch.dict(os.environ, {"REPLICATION_TIMEOUT_SECONDS": "17"}):
+            with patch("main.urlopen", return_value=response) as urlopen:
+                main._replicate_to_replicas(
+                    ["http://replica:8000"],
+                    "token",
+                    {"operation": "delete", "id": 1},
+                )
+
+        self.assertEqual(urlopen.call_args.kwargs["timeout"], 17.0)
+
     def test_health_and_document_crud(self):
         self.assertEqual(
             self.client.get("/health").json(),
-            {"status": "ok", "role": "primary", "replica_count": 0},
+            {
+                "status": "ok",
+                "role": "primary",
+                "replica_count": 0,
+                "partition_field": None,
+                "partition_count": None,
+            },
         )
 
         created = {"id": 1, "name": "Alice"}
@@ -95,6 +116,133 @@ class DatabaseApiTest(unittest.TestCase):
         self.client = TestClient(create_app(self.path))
 
         self.assertEqual(self.client.get("/documents/1").json(), document)
+
+    def test_partitioning_is_enabled_from_configuration(self):
+        client = TestClient(
+            create_app(
+                self.path,
+                partition_field="id",
+                partition_count=4,
+            )
+        )
+        try:
+            response = client.post(
+                "/documents",
+                json={"id": "badge:1", "Name": "Autobiographer"},
+            )
+            self.assertEqual(response.status_code, 201)
+            self.assertEqual(
+                client.get("/health").json()["partition_count"],
+                4,
+            )
+        finally:
+            client.close()
+
+        from database import Database
+
+        db = Database(self.path)
+        self.assertEqual(db.partition_field, "id")
+        self.assertEqual(db.partition_count, 4)
+        self.assertEqual(db.read("badge:1")["Name"], "Autobiographer")
+        self.assertIn("id", db.indexes)
+
+    def test_batch_create_persists_documents_and_replicates_once(self):
+        client = TestClient(
+            create_app(
+                self.path,
+                replica_urls=["http://replica1:8000", "http://replica2:8000"],
+                replication_token="test-token",
+                partition_field="id",
+                partition_count=4,
+            )
+        )
+        documents = [
+            {"id": f"badge:{value}", "Name": f"Badge {value}"}
+            for value in range(3)
+        ]
+        try:
+            with patch("main._replicate_to_replicas") as replicate:
+                response = client.post("/documents/batch", json=documents)
+
+            self.assertEqual(response.status_code, 201)
+            self.assertEqual(
+                response.json(),
+                {"created": 3, "skipped": 0},
+            )
+            replicate.assert_called_once_with(
+                ["http://replica1:8000", "http://replica2:8000"],
+                "test-token",
+                {"operation": "batch", "documents": documents},
+            )
+            for document in documents:
+                self.assertEqual(
+                    client.get(
+                        f"/documents/{document['id'].replace(':', '%3A')}"
+                    ).json(),
+                    document,
+                )
+
+            duplicate_response = client.post(
+                "/documents/batch",
+                json=[documents[0], {"id": "badge:3", "Name": "New"}],
+            )
+            self.assertEqual(duplicate_response.status_code, 409)
+            self.assertEqual(
+                client.get("/documents/badge%3A3").status_code,
+                404,
+            )
+            with patch("main._replicate_to_replicas") as replicate:
+                skipped_response = client.post(
+                    "/documents/batch?skip_existing=true",
+                    json=documents,
+                )
+            self.assertEqual(skipped_response.status_code, 201)
+            self.assertEqual(
+                skipped_response.json(),
+                {"created": 0, "skipped": 3},
+            )
+            replicate.assert_called_once_with(
+                ["http://replica1:8000", "http://replica2:8000"],
+                "test-token",
+                {"operation": "batch", "documents": documents},
+            )
+        finally:
+            client.close()
+
+    def test_replica_applies_batch_replication_idempotently(self):
+        client = TestClient(
+            create_app(
+                self.path,
+                role="replica",
+                replication_token="test-token",
+                partition_field="id",
+                partition_count=4,
+            )
+        )
+        headers = {"X-Replication-Token": "test-token"}
+        documents = [
+            {"id": "badge:1", "Name": "One"},
+            {"id": "badge:2", "Name": "Two"},
+        ]
+        try:
+            for _ in range(2):
+                response = client.post(
+                    "/internal/replicate",
+                    json={"operation": "batch", "documents": documents},
+                    headers=headers,
+                )
+                self.assertEqual(response.status_code, 200)
+
+            self.assertEqual(
+                client.get("/documents/badge%3A1").json(),
+                documents[0],
+            )
+            self.assertEqual(
+                client.get("/documents/badge%3A2").json(),
+                documents[1],
+            )
+        finally:
+            client.close()
 
     def test_primary_synchronously_replicates_crud_operations(self):
         client = TestClient(

@@ -43,6 +43,44 @@ class DatabaseCrudTest(unittest.TestCase):
             self.assertEqual(reloaded.partition_strategy, "hash")
             self.assertEqual(reloaded._get_partition_id("north"), 1)
 
+    def test_create_many_writes_documents_and_updates_indexes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "users.jsonl")
+            db = Database(path)
+            db.enable_partitioning("id", partition_count=4)
+            db.create_index("id")
+            db.create_index("name")
+            documents = [
+                {"id": f"badge:{value}", "name": f"user-{value}"}
+                for value in range(10)
+            ]
+
+            self.assertEqual(db.create_many(documents), len(documents))
+            for document in documents:
+                self.assertEqual(db.read(document["id"]), document)
+
+            duplicate = {"id": "badge:new", "name": "Duplicate"}
+            with self.assertRaisesRegex(ValueError, "Duplicate document id"):
+                db.create_many([duplicate, duplicate])
+            with self.assertRaisesRegex(ValueError, "already exists"):
+                db.create_many([documents[0]])
+            self.assertEqual(
+                db.create_many(documents, skip_existing=True),
+                0,
+            )
+            with self.assertRaisesRegex(ValueError, "already exists"):
+                db.create_many(
+                    [{"id": documents[0]["id"], "name": "Different"}],
+                    skip_existing=True,
+                )
+
+            reloaded = Database(path)
+            self.assertEqual(reloaded.read("badge:9"), documents[9])
+            self.assertEqual(
+                reloaded.read("user-0", field="name"),
+                documents[0],
+            )
+
     def test_crud_without_indexes(self):
         with tempfile.TemporaryDirectory() as directory:
             db = Database(os.path.join(directory, "users.jsonl"))

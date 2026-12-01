@@ -26,6 +26,11 @@ def _replicate_to_replicas(
 ) -> None:
     failures = []
     body = json.dumps(operation, ensure_ascii=False).encode("utf-8")
+    timeout_seconds = float(
+        os.environ.get("REPLICATION_TIMEOUT_SECONDS", "120")
+    )
+    if timeout_seconds <= 0:
+        raise ValueError("REPLICATION_TIMEOUT_SECONDS must be positive")
 
     for replica_url in replica_urls:
         request = Request(
@@ -38,7 +43,7 @@ def _replicate_to_replicas(
             method="POST",
         )
         try:
-            with urlopen(request, timeout=3) as response:
+            with urlopen(request, timeout=timeout_seconds) as response:
                 if not 200 <= response.status < 300:
                     failures.append(f"{replica_url}: HTTP {response.status}")
         except (HTTPError, URLError, TimeoutError, OSError) as error:
@@ -60,6 +65,8 @@ def create_app(
     replica_urls: list[str] | None = None,
     role: str | None = None,
     replication_token: str | None = None,
+    partition_field: str | None = None,
+    partition_count: int | None = None,
 ) -> FastAPI:
     app = FastAPI(title="JSONL Database API", version="1.0.0")
     database: Database | None = None
@@ -82,6 +89,16 @@ def create_app(
         if replication_token is not None
         else os.environ.get("REPLICATION_TOKEN", "")
     )
+    configured_partition_field = (
+        partition_field
+        if partition_field is not None
+        else os.environ.get("DB_PARTITION_FIELD", "").strip()
+    )
+    configured_partition_count = (
+        partition_count
+        if partition_count is not None
+        else int(os.environ.get("DB_PARTITION_COUNT", "4"))
+    )
 
     def get_database() -> Database:
         nonlocal database
@@ -91,6 +108,19 @@ def create_app(
                     "DB_FILE", "data/users.jsonl"
                 )
                 database = Database(filename)
+                if configured_partition_field:
+                    if (
+                        database.partition_field
+                        != configured_partition_field
+                        or getattr(database, "partition_count", None)
+                        != configured_partition_count
+                    ):
+                        database.enable_partitioning(
+                            configured_partition_field,
+                            partition_count=configured_partition_count,
+                        )
+                    if "id" not in database.indexes:
+                        database.create_index("id")
             return database
 
     def require_primary() -> None:
@@ -129,6 +159,8 @@ def create_app(
             "status": "ok",
             "role": node_role,
             "replica_count": len(replica_urls),
+            "partition_field": db.partition_field,
+            "partition_count": getattr(db, "partition_count", None),
         }
 
     @app.post("/documents", status_code=201)
@@ -170,6 +202,54 @@ def create_app(
         )
         response.headers["Location"] = f"/documents/{encoded_id}"
         return document
+
+    @app.post("/documents/batch", status_code=201)
+    def create_documents(
+        documents: list[dict[str, Any]],
+        skip_existing: bool = False,
+        db: Database = Depends(get_database),
+    ):
+        require_primary()
+        if not documents:
+            raise HTTPException(
+                status_code=400,
+                detail="At least one document is required",
+            )
+        if len(documents) > 10_000:
+            raise HTTPException(
+                status_code=413,
+                detail="A batch cannot contain more than 10000 documents",
+            )
+
+        with database_lock:
+            try:
+                created = db.create_many(
+                    documents,
+                    skip_existing=skip_existing,
+                )
+            except ValueError as error:
+                status_code = (
+                    409
+                    if str(error)
+                    in {
+                        "Document already exists",
+                        "Duplicate document id in batch",
+                    }
+                    else 400
+                )
+                raise HTTPException(
+                    status_code=status_code,
+                    detail=str(error),
+                ) from error
+
+            replicate(
+                {"operation": "batch", "documents": documents}
+            )
+
+        return {
+            "created": created,
+            "skipped": len(documents) - created,
+        }
 
     @app.get("/documents/{document_id}")
     def read_document(
@@ -278,6 +358,43 @@ def create_app(
                             status_code=400,
                             detail=str(error),
                         ) from error
+            elif operation_type == "batch":
+                documents = operation.get("documents")
+                if not isinstance(documents, list) or not documents:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Batch replication requires documents",
+                    )
+
+                seen_ids = set()
+                for document in documents:
+                    if not isinstance(document, dict) or "id" not in document:
+                        raise HTTPException(
+                            status_code=400,
+                            detail=(
+                                "Every replicated document must be an "
+                                "object with an id"
+                            ),
+                        )
+                    id_key = json.dumps(
+                        document["id"],
+                        sort_keys=True,
+                        ensure_ascii=False,
+                    )
+                    if id_key in seen_ids:
+                        raise HTTPException(
+                            status_code=400,
+                            detail="Duplicate document id in replicated batch",
+                        )
+                    seen_ids.add(id_key)
+
+                try:
+                    db.create_many(documents, skip_existing=True)
+                except ValueError as error:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=str(error),
+                    ) from error
             elif operation_type == "delete":
                 if "id" not in operation:
                     raise HTTPException(

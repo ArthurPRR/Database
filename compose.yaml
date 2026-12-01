@@ -6,8 +6,11 @@ services:
     environment:
       DB_FILE: /data/users.jsonl
       DB_ROLE: primary
+      DB_PARTITION_FIELD: id
+      DB_PARTITION_COUNT: "8"
       REPLICA_URLS: http://replica1:8000,http://replica2:8000
       REPLICATION_TOKEN: ${REPLICATION_TOKEN:-local-dev-replication-token}
+      REPLICATION_TIMEOUT_SECONDS: "120"
       API_HOST: 0.0.0.0
       API_PORT: "8000"
     volumes:
@@ -26,6 +29,8 @@ services:
     environment:
       DB_FILE: /data/users.jsonl
       DB_ROLE: replica
+      DB_PARTITION_FIELD: id
+      DB_PARTITION_COUNT: "8"
       REPLICATION_TOKEN: ${REPLICATION_TOKEN:-local-dev-replication-token}
       API_HOST: 0.0.0.0
       API_PORT: "8000"
@@ -40,6 +45,8 @@ services:
     environment:
       DB_FILE: /data/users.jsonl
       DB_ROLE: replica
+      DB_PARTITION_FIELD: id
+      DB_PARTITION_COUNT: "8"
       REPLICATION_TOKEN: ${REPLICATION_TOKEN:-local-dev-replication-token}
       API_HOST: 0.0.0.0
       API_PORT: "8000"

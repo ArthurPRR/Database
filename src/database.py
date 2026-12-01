@@ -65,6 +65,71 @@ class Database:
                 else:
                     self._save_partition_index(field, partition_id)
 
+    def create_many(self, documents, skip_existing=False):
+        prepared = []
+        seen_ids = set()
+
+        for document in documents:
+            if not isinstance(document, dict) or "id" not in document:
+                raise ValueError("Every document must be an object with an id")
+
+            id_key = self._index_key(document["id"])
+            if id_key in seen_ids:
+                raise ValueError("Duplicate document id in batch")
+            seen_ids.add(id_key)
+
+            existing = self.read(document["id"])
+            if existing is not None:
+                if skip_existing and existing == document:
+                    continue
+                raise ValueError("Document already exists")
+
+            partition_file = self._get_partition_file(document)
+            partition_id = (
+                self._get_partition_id(document[self.partition_field])
+                if self.partition_field is not None
+                else None
+            )
+            data = (
+                json.dumps(document, ensure_ascii=False) + "\n"
+            ).encode("utf-8")
+            prepared.append((partition_file, partition_id, document, data))
+
+        written = []
+        grouped = {}
+        for record in prepared:
+            grouped.setdefault(record[0], []).append(record)
+
+        for path, records in grouped.items():
+            with open(path, "ab") as file:
+                for _, partition_id, document, data in records:
+                    offset = file.tell()
+                    file.write(data)
+                    written.append((partition_id, document, offset))
+
+        touched_indexes = {}
+        for partition_id, document, offset in written:
+            for field in self.indexes:
+                if field not in document:
+                    continue
+                index = self._get_index(field, partition_id)
+                if index is None:
+                    continue
+                index.insert(
+                    self._index_key(document[field]),
+                    offset,
+                )
+                touched_indexes.setdefault(field, set()).add(partition_id)
+
+        for field, partition_ids in touched_indexes.items():
+            if self.partition_field is None:
+                self._save_index(field)
+            else:
+                for partition_id in partition_ids:
+                    self._save_partition_index(field, partition_id)
+
+        return len(written)
+
     # READ
     def read(self, value, field="id"):
 
