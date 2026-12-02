@@ -112,6 +112,69 @@ before writes can resume. A failed/ambiguous replication request may leave a
 write on only some nodes; this prototype reports the failure but does not
 provide consensus, automatic conflict resolution, or repair of divergent data.
 
+## Kubernetes deployment
+
+The Kubernetes manifests deploy one writable primary and two read-only
+replicas. Each instance has its own persistent volume claim. A preferred
+anti-affinity rule spreads the pods across nodes when the cluster has enough
+nodes; it does not prevent scheduling on a single-node cluster. This is
+replication, not sharding, and the primary is not automatically promoted if it
+stops.
+
+The cluster must have a default `StorageClass` capable of provisioning
+`ReadWriteOnce` volumes. Build the image locally:
+
+```bash
+docker build -t jsonl-database:local .
+```
+
+For a local Kind cluster, load the image into Kind before applying the
+manifests (replace `kind` with your cluster name):
+
+```bash
+kind load docker-image jsonl-database:local --name kind
+```
+
+For a remote cluster, push the image to a registry accessible to its nodes and
+replace `jsonl-database:local` in `k8s/database.yaml` with that image reference.
+
+Create the namespace and a per-deployment replication token, then apply the
+manifests. Create the Secret once; keep its token private:
+
+```bash
+kubectl create namespace jsonl-db --dry-run=client -o yaml | kubectl apply -f -
+kubectl create secret generic database-replication \
+  --namespace=jsonl-db \
+  --from-literal=token="$(openssl rand -hex 32)"
+kubectl apply -f k8s/database.yaml
+kubectl get pods,pvc -n jsonl-db -w
+```
+
+The Secret must exist before the workloads start. `kubectl create secret` will
+report `AlreadyExists` if you repeat these steps; reuse the existing Secret
+rather than generating a new token. Use the same Secret for all three
+instances. PVCs are retained independently of pod restarts; deleting the PVCs
+or storage backing them can remove data. These Kubernetes volumes start empty
+and do not import data from Docker Compose.
+
+Access the primary API and Swagger UI through a local port-forward:
+
+```bash
+kubectl port-forward -n jsonl-db service/database-primary 8000:8000
+```
+
+Then open `http://localhost:8000/docs`. Check each pod's health and confirm
+replication with the same CRUD commands used for Compose:
+
+```bash
+kubectl get pods -n jsonl-db -o wide
+kubectl port-forward -n jsonl-db service/database-replicas 8001:8000
+```
+
+The replicas are reachable inside the cluster at their stable StatefulSet
+addresses; the headless service is intended for replica-to-replica discovery,
+not external access.
+
 | Method | Endpoint | Description |
 |---|---|---|
 | `GET` | `/health` | Check that the API and database are available |

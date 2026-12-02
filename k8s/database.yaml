@@ -1,0 +1,241 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: jsonl-db
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: database-primary
+  namespace: jsonl-db
+spec:
+  selector:
+    app: jsonl-database
+    component: primary
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: database-replicas
+  namespace: jsonl-db
+spec:
+  clusterIP: None
+  selector:
+    app: jsonl-database
+    component: replica
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: database-primary-data
+  namespace: jsonl-db
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: database-primary
+  namespace: jsonl-db
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: jsonl-database
+      component: primary
+  template:
+    metadata:
+      labels:
+        app: jsonl-database
+        component: primary
+    spec:
+      securityContext:
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: jsonl-database
+      containers:
+        - name: database
+          image: jsonl-database:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          env:
+            - name: DB_FILE
+              value: /data/users.jsonl
+            - name: DB_ROLE
+              value: primary
+            - name: DB_PARTITION_FIELD
+              value: id
+            - name: DB_PARTITION_COUNT
+              value: "8"
+            - name: REPLICA_URLS
+              value: http://database-replicas-0.database-replicas.jsonl-db.svc.cluster.local:8000,http://database-replicas-1.database-replicas.jsonl-db.svc.cluster.local:8000
+            - name: REPLICATION_TIMEOUT_SECONDS
+              value: "120"
+            - name: REPLICATION_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: database-replication
+                  key: token
+            - name: API_HOST
+              value: 0.0.0.0
+            - name: API_PORT
+              value: "8000"
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: database-data
+              mountPath: /data
+      volumes:
+        - name: database-data
+          persistentVolumeClaim:
+            claimName: database-primary-data
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: database-replicas
+  namespace: jsonl-db
+spec:
+  serviceName: database-replicas
+  replicas: 2
+  selector:
+    matchLabels:
+      app: jsonl-database
+      component: replica
+  template:
+    metadata:
+      labels:
+        app: jsonl-database
+        component: replica
+    spec:
+      securityContext:
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: jsonl-database
+      containers:
+        - name: database
+          image: jsonl-database:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          env:
+            - name: DB_FILE
+              value: /data/users.jsonl
+            - name: DB_ROLE
+              value: replica
+            - name: DB_PARTITION_FIELD
+              value: id
+            - name: DB_PARTITION_COUNT
+              value: "8"
+            - name: REPLICATION_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: database-replication
+                  key: token
+            - name: API_HOST
+              value: 0.0.0.0
+            - name: API_PORT
+              value: "8000"
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: database-data
+              mountPath: /data
+  volumeClaimTemplates:
+    - metadata:
+        name: database-data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 10Gi
