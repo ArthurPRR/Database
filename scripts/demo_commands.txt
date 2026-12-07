@@ -1,0 +1,180 @@
+DEMONSTRATION DETAILLEE - BASE DE DONNEES KUBERNETES
+====================================================
+
+Les commandes sont a saisir une par une depuis la racine du depot. Les
+commandes kubectl port-forward doivent rester actives dans leurs terminaux.
+
+PREPARATION
+-----------
+
+1. Arreter Compose pour liberer les ports locaux 8000, 8001 et 8002.
+   Cela ne supprime pas ses volumes.
+
+   docker compose down
+
+   Facultatif : ajouter --volumes a la commande precedente pour supprimer
+   aussi les volumes Docker Compose. Cela ne supprime pas les PVC Kubernetes.
+
+2. Verifier que kubectl utilise le cluster Kind.
+
+   kubectl config current-context
+
+   Le contexte attendu est kind-kind.
+
+3. Verifier les pods et les volumes persistants.
+
+   kubectl get pods,pvc -n jsonl-db -o wide
+
+   Attendu : le primaire et les deux replicas sont Running/Ready, et les trois
+   PVC sont Bound.
+
+OUVRIR LES ACCES AUX TROIS INSTANCES
+------------------------------------
+
+Ouvrir trois terminaux. Lancer une commande par terminal et laisser chacune
+tourner.
+
+Terminal 1 - API primaire, seule instance acceptee en ecriture :
+
+   kubectl port-forward -n jsonl-db service/database-primary 8000:8000
+
+Terminal 2 - premier replica :
+
+   kubectl port-forward -n jsonl-db pod/database-replicas-0 8001:8000
+
+Terminal 3 - deuxieme replica :
+
+   kubectl port-forward -n jsonl-db pod/database-replicas-1 8002:8000
+
+VERIFIER LA SANTE ET LA CONFIGURATION
+-------------------------------------
+
+Consulter l'etat Kubernetes :
+
+   kubectl get pods -n jsonl-db -o wide
+
+Verifier l'API primaire :
+
+   curl -i http://localhost:8000/health
+
+Verifier les deux replicas :
+
+   curl -i http://localhost:8001/health
+   curl -i http://localhost:8002/health
+
+Attendu : status "ok". Le primaire doit indiquer role "primary", replica_count
+2, partition_field "id" et partition_count 8. Les deux autres doivent indiquer
+role "replica".
+
+L'API interactive est disponible ici :
+
+   http://localhost:8000/docs
+
+DEMONTRER CREATE ET REPLICATION
+-------------------------------
+
+Supprimer d'abord un eventuel ancien document de demo. Un HTTP 404 est normal
+si le document n'existe pas encore.
+
+   curl -i -X DELETE http://localhost:8000/documents/demo-soutenance-k8s-001
+
+Creer un document sur le primaire :
+
+   curl -i -X POST http://localhost:8000/documents \
+     -H 'Content-Type: application/json' \
+     -d '{"id":"demo-soutenance-k8s-001","name":"Alice","projet":"Database"}'
+
+Attendu : HTTP 201 et le document dans la reponse. Lire ensuite le meme ID
+sur le primaire et sur chacun des replicas :
+
+   curl -i http://localhost:8000/documents/demo-soutenance-k8s-001
+   curl -i http://localhost:8001/documents/demo-soutenance-k8s-001
+   curl -i http://localhost:8002/documents/demo-soutenance-k8s-001
+
+Les trois reponses doivent contenir le meme document. Le primaire attend les
+acquittements des replicas avant de repondre au POST.
+
+DEMONTRER UPDATE ET REPLICATION
+-------------------------------
+
+Mettre a jour le document en ecrivant uniquement sur le primaire :
+
+   curl -i -X PATCH http://localhost:8000/documents/demo-soutenance-k8s-001 \
+     -H 'Content-Type: application/json' \
+     -d '{"name":"Alicia"}'
+
+Relire le document sur les trois instances :
+
+   curl -i http://localhost:8000/documents/demo-soutenance-k8s-001
+   curl -i http://localhost:8001/documents/demo-soutenance-k8s-001
+   curl -i http://localhost:8002/documents/demo-soutenance-k8s-001
+
+Les trois reponses doivent maintenant afficher "name":"Alicia".
+
+DEMONTRER L'INDEX SUR ID
+------------------------
+
+La configuration /health ci-dessus confirme le partitionnement sur id.
+L'index B-tree sur id est stocke dans des fichiers JSONL persistants. Afficher
+les fichiers de donnees, de metadonnees et d'index du primaire :
+
+   kubectl exec -n jsonl-db deployment/database-primary -- ls -lh /data
+
+Les fichiers d'index ont des noms de la forme
+users.jsonl.id.partition_N.index.json. Pour verifier que l'ID de demo figure
+bien dans l'index, executer :
+
+kubectl exec -i -n jsonl-db deployment/database-primary -- python - <<'PY'
+import glob
+import json
+import os
+
+target = json.dumps("demo-soutenance-k8s-001")
+
+def contains_key(node):
+    return target in node["keys"] or any(
+        contains_key(child) for child in node["children"]
+    )
+
+index_files = sorted(
+    glob.glob("/data/users.jsonl.id.partition_*.index.json")
+)
+if not index_files:
+    raise SystemExit("Aucun fichier d'index id trouve")
+
+matches = []
+for path in index_files:
+    with open(path, encoding="utf-8") as index_file:
+        index = json.load(index_file)
+    if contains_key(index["root"]):
+        matches.append(os.path.basename(path))
+
+print("Nombre de partitions indexees :", len(index_files))
+print("Index contenant l'ID de demo :", matches)
+if len(matches) != 1:
+    raise SystemExit("L'ID devrait etre present dans un seul index")
+PY
+
+Attendu : 8 partitions indexees et un seul index contenant l'ID. Les lectures
+GET /documents/{id} effectuees precedemment recherchent par cet ID.
+
+DEMONTRER DELETE ET REPLICATION
+-------------------------------
+
+Supprimer le document depuis le primaire :
+
+   curl -i -X DELETE http://localhost:8000/documents/demo-soutenance-k8s-001
+
+Attendu : HTTP 204. Verifier ensuite qu'il a disparu du primaire et des deux
+replicas. Les trois commandes doivent afficher HTTP 404 :
+
+   curl -i http://localhost:8000/documents/demo-soutenance-k8s-001
+   curl -i http://localhost:8001/documents/demo-soutenance-k8s-001
+   curl -i http://localhost:8002/documents/demo-soutenance-k8s-001
+
+FIN
+---
+
+Arreter chaque port-forward avec Ctrl+C dans ses terminaux. Les donnees de
+demo sont supprimees par l'etape DELETE. Les volumes persistants Kubernetes
+restent en place.

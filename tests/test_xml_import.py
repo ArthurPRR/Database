@@ -3,14 +3,19 @@ import os
 import sys
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 SCRIPTS_DIRECTORY = os.path.abspath(
     os.path.join(os.path.dirname(__file__), "..", "scripts")
 )
 sys.path.insert(0, SCRIPTS_DIRECTORY)
 
-from import_xml import import_file, iter_documents, post_batch
+from import_xml import (
+    import_file,
+    iter_documents,
+    kubernetes_port_forward,
+    post_batch,
+)
 
 
 class XmlImportTest(unittest.TestCase):
@@ -119,6 +124,40 @@ class XmlImportTest(unittest.TestCase):
         self.assertEqual(imported, 3)
         self.assertEqual([len(batch) for batch, _ in batches], [2, 1])
         self.assertTrue(all(url == "http://localhost:8000" for _, url in batches))
+
+    def test_kubernetes_port_forward_is_closed_when_import_fails(self):
+        process = Mock()
+        process.poll.return_value = None
+
+        with (
+            patch("import_xml.shutil.which", return_value="/usr/bin/kubectl"),
+            patch("import_xml.subprocess.Popen", return_value=process) as popen,
+            patch("import_xml._wait_for_primary_api") as wait_for_api,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "import failed"):
+                with kubernetes_port_forward(
+                    "jsonl-db",
+                    "database-primary",
+                    local_port=18_000,
+                ) as api_url:
+                    self.assertEqual(api_url, "http://127.0.0.1:18000")
+                    raise RuntimeError("import failed")
+
+        popen.assert_called_once_with(
+            [
+                "kubectl",
+                "port-forward",
+                "--address",
+                "127.0.0.1",
+                "--namespace",
+                "jsonl-db",
+                "service/database-primary",
+                "18000:8000",
+            ]
+        )
+        wait_for_api.assert_called_once_with(process, "http://127.0.0.1:18000")
+        process.terminate.assert_called_once_with()
+        process.wait.assert_called_once_with(timeout=5)
 
 
 if __name__ == "__main__":

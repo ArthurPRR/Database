@@ -1,15 +1,23 @@
 import argparse
 import json
+import shutil
+import socket
+import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
 
 INTEGER_ATTRIBUTES = {"Id", "UserId", "Class"}
 BOOLEAN_ATTRIBUTES = {"TagBased"}
+DEFAULT_API_URL = "http://127.0.0.1:8000"
+KUBERNETES_SERVICE_PORT = 8000
+PORT_FORWARD_READY_TIMEOUT_SECONDS = 30
 
 
 def _convert_attribute(name: str, value: str) -> Any:
@@ -139,6 +147,109 @@ def import_file(
     return imported
 
 
+def _find_free_local_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as local_socket:
+        local_socket.bind(("127.0.0.1", 0))
+        return local_socket.getsockname()[1]
+
+
+def _wait_for_primary_api(
+    process: subprocess.Popen[Any],
+    api_url: str,
+) -> None:
+    deadline = time.monotonic() + PORT_FORWARD_READY_TIMEOUT_SECONDS
+    last_error: Exception | None = None
+
+    while time.monotonic() < deadline:
+        exit_code = process.poll()
+        if exit_code is not None:
+            raise RuntimeError(
+                f"kubectl port-forward exited with status {exit_code}"
+            )
+
+        try:
+            with urllib.request.urlopen(
+                f"{api_url}/health",
+                timeout=1,
+            ) as response:
+                health = json.loads(response.read().decode("utf-8"))
+            if (
+                not isinstance(health, dict)
+                or health.get("status") != "ok"
+                or health.get("role") != "primary"
+            ):
+                raise RuntimeError(
+                    f"Kubernetes service is not a healthy primary: {health!r}"
+                )
+            return
+        except (
+            urllib.error.URLError,
+            TimeoutError,
+            json.JSONDecodeError,
+            UnicodeDecodeError,
+        ) as error:
+            last_error = error
+            time.sleep(0.25)
+
+    raise RuntimeError(
+        "Timed out waiting for the Kubernetes primary API"
+    ) from last_error
+
+
+@contextmanager
+def kubernetes_port_forward(
+    namespace: str,
+    service: str,
+    local_port: int = 0,
+) -> Iterator[str]:
+    if shutil.which("kubectl") is None:
+        raise RuntimeError("kubectl was not found on PATH")
+
+    selected_port = local_port or _find_free_local_port()
+    process = subprocess.Popen(
+        [
+            "kubectl",
+            "port-forward",
+            "--address",
+            "127.0.0.1",
+            "--namespace",
+            namespace,
+            f"service/{service}",
+            f"{selected_port}:{KUBERNETES_SERVICE_PORT}",
+        ]
+    )
+    api_url = f"http://127.0.0.1:{selected_port}"
+
+    try:
+        _wait_for_primary_api(process, api_url)
+        print(f"Connected to Kubernetes primary at {api_url}")
+        yield api_url
+    finally:
+        if process.poll() is None:
+            process.terminate()
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+def _import_files(
+    files: list[str],
+    api_url: str,
+    batch_size: int,
+    skip_existing: bool,
+) -> None:
+    for xml_path in files:
+        imported = import_file(
+            xml_path,
+            api_url,
+            batch_size,
+            skip_existing=skip_existing,
+        )
+        print(f"{xml_path}: processed {imported} row(s)")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Import XML <row> elements into the JSONL database API."
@@ -150,8 +261,28 @@ def main() -> int:
     )
     parser.add_argument(
         "--api-url",
-        default="http://127.0.0.1:8000",
-        help="Database primary URL (default: http://127.0.0.1:8000)",
+        help=f"Database primary URL (default: {DEFAULT_API_URL})",
+    )
+    parser.add_argument(
+        "--kubernetes",
+        action="store_true",
+        help="Port-forward to the Kubernetes primary for the duration of the import",
+    )
+    parser.add_argument(
+        "--namespace",
+        default="jsonl-db",
+        help="Kubernetes namespace (default: jsonl-db)",
+    )
+    parser.add_argument(
+        "--service",
+        default="database-primary",
+        help="Kubernetes primary service (default: database-primary)",
+    )
+    parser.add_argument(
+        "--port-forward-port",
+        type=int,
+        default=0,
+        help="Local port for kubectl port-forward; 0 selects a free port",
     )
     parser.add_argument(
         "--batch-size",
@@ -168,17 +299,38 @@ def main() -> int:
 
     if not 1 <= arguments.batch_size <= 10_000:
         parser.error("--batch-size must be between 1 and 10000")
+    if not 0 <= arguments.port_forward_port <= 65_535:
+        parser.error("--port-forward-port must be between 0 and 65535")
+    if arguments.kubernetes and arguments.api_url:
+        parser.error("--api-url cannot be combined with --kubernetes")
 
     try:
-        for xml_path in arguments.files:
-            imported = import_file(
-                xml_path,
-                arguments.api_url,
+        if arguments.kubernetes:
+            with kubernetes_port_forward(
+                arguments.namespace,
+                arguments.service,
+                arguments.port_forward_port,
+            ) as api_url:
+                _import_files(
+                    arguments.files,
+                    api_url,
+                    arguments.batch_size,
+                    arguments.skip_existing,
+                )
+        else:
+            _import_files(
+                arguments.files,
+                arguments.api_url or DEFAULT_API_URL,
                 arguments.batch_size,
-                skip_existing=arguments.skip_existing,
+                arguments.skip_existing,
             )
-            print(f"{xml_path}: processed {imported} row(s)")
-    except (OSError, ET.ParseError, RuntimeError, ValueError) as error:
+    except (
+        OSError,
+        ET.ParseError,
+        RuntimeError,
+        ValueError,
+        subprocess.SubprocessError,
+    ) as error:
         print(f"Import failed: {error}", file=sys.stderr)
         return 1
 
