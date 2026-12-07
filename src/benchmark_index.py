@@ -325,15 +325,20 @@ def benchmark_size(size, documents, fields, args, workdir, base_row):
                 })
 
     # Insertion : copie fraîche de la base à chaque répétition
-    copy_dir = workdir / f"insert_copy_{size}"
     template = documents[len(documents) // 2]
-    base_name = os.path.basename(indexed_path)
+    source_paths = {"plain": plain_path, "indexed": indexed_path}
+    copy_dirs = {
+        mode: workdir / f"insert_copy_{size}_{mode}"
+        for mode in source_paths
+    }
 
-    def fresh_copy():
+    def fresh_copy(mode):
+        copy_dir = copy_dirs[mode]
         shutil.rmtree(copy_dir, ignore_errors=True)
         copy_dir.mkdir(parents=True)
-        for path in glob.glob(indexed_path + "*"):
+        for path in glob.glob(source_paths[mode] + "*"):
             shutil.copy(path, copy_dir)
+        base_name = os.path.basename(source_paths[mode])
         return Database(str(copy_dir / base_name))
 
     def new_document(i):
@@ -341,31 +346,37 @@ def benchmark_size(size, documents, fields, args, workdir, base_row):
         document["id"] = f"bench:{i}"
         return document
 
-    times = []
+    times = {"plain": [], "indexed": []}
     for i in range(args.insert_repetitions):
-        db, document = fresh_copy(), new_document(i)
-        times.append(time_once(lambda: db.create(document)))
-        if db.read(document["id"]) != document:
-            raise RuntimeError("Le document inséré n'est pas retrouvé")
+        modes = ("plain", "indexed") if i % 2 == 0 else ("indexed", "plain")
+        for mode in modes:
+            db, document = fresh_copy(mode), new_document(i)
+            times[mode].append(time_once(lambda: db.create(document)))
+            if db.read(document["id"]) != document:
+                raise RuntimeError(f"Le document inséré n'est pas retrouvé ({mode})")
 
-    db, document = fresh_copy(), new_document(args.insert_repetitions)
-    stats = counted(lambda: db.create(document))
-    shutil.rmtree(copy_dir, ignore_errors=True)
+    stats = {}
+    for mode in times:
+        db = fresh_copy(mode)
+        document = new_document(args.insert_repetitions)
+        stats[mode] = counted(lambda: db.create(document))
+        shutil.rmtree(copy_dirs[mode], ignore_errors=True)
 
-    summary = summarize(times)
-    print(
-        f"  insert (index sur {', '.join(fields)}) {summary['median']:>10.2f} ms | "
-        f"lignes lues={stats['lines_read']}, "
-        f"octets écrits={stats['bytes_written']}, "
-        f"fichiers écrits={stats['opens_write']}"
-    )
-    rows.append({
-        **base_row, "documents": size, "field": ",".join(fields),
-        "scenario": "insert", "mode": "indexed",
-        "median_ms": round(summary["median"], 6),
-        "p90_ms": round(summary["p90"], 6),
-        "min_ms": round(summary["min"], 6), **stats,
-    })
+    for mode in times:
+        summary = summarize(times[mode])
+        print(
+            f"  insert {mode:<7} {summary['median']:>10.2f} ms | "
+            f"lignes lues={stats[mode]['lines_read']}, "
+            f"octets écrits={stats[mode]['bytes_written']}, "
+            f"fichiers écrits={stats[mode]['opens_write']}"
+        )
+        rows.append({
+            **base_row, "documents": size, "field": ",".join(fields),
+            "scenario": "insert", "mode": mode,
+            "median_ms": round(summary["median"], 6),
+            "p90_ms": round(summary["p90"], 6),
+            "min_ms": round(summary["min"], 6), **stats[mode],
+        })
     return rows
 
 
@@ -374,7 +385,9 @@ def benchmark_size(size, documents, fields, args, workdir, base_row):
 # ------------------------------------------------------------
 
 def main():
-    parser = argparse.ArgumentParser(description="Benchmark de la base sur des fichiers XML importés")
+    parser = argparse.ArgumentParser(
+        description="Compare les performances avec et sans index B-tree."
+    )
     parser.add_argument("files", nargs="+", help="fichiers XML, par exemple badge.xml")
     parser.add_argument("--sizes", type=int, nargs="+", default=[100, 1000, 10000, 100000])
     parser.add_argument("--fields", nargs="+", default=["UserId", "Name", "Class"],
@@ -385,7 +398,7 @@ def main():
     parser.add_argument("--insert-repetitions", type=int, default=7)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--workdir", default="data-test")
-    parser.add_argument("--output", default="results/benchmark_xml.csv")
+    parser.add_argument("--output", default="results/benchmark_index.csv")
     args = parser.parse_args()
 
     workdir = Path(args.workdir)

@@ -1,0 +1,166 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1180" viewBox="0 0 1600 1180">
+<rect width="100%" height="100%" fill="white"/>
+<style>text{font-family:Arial,Helvetica,sans-serif;fill:#202124}.muted{fill:#62666a}.grid{stroke:#e2e5e8;stroke-width:1}.panel{fill:#fff;stroke:#d9dde1;stroke-width:1.2}.small{font-size:14px}.label{font-size:17px}.title{font-size:32px;font-weight:700}.subtitle{font-size:18px}</style>
+<text x="800.0" y="48.0" class="title" text-anchor="middle">Partitionnement avec index B-tree sur id</text>
+<text x="800.0" y="80.0" class="subtitle muted" text-anchor="middle">Comparaison sans partition et avec 8 partitions hashées — index présent dans les deux cas</text>
+<rect x="70" y="115" width="710" height="445" rx="9" class="panel"/>
+<text x="425.0" y="149.0" class="label" text-anchor="middle">Lecture du dernier id (médiane, ms)</text>
+<circle cx="500.0" cy="170.0" r="6" fill="#d85b50"/>
+<text x="514.0" y="175.0" class="small" text-anchor="start">Sans partition</text>
+<circle cx="635.0" cy="170.0" r="6" fill="#168c83"/>
+<text x="649.0" y="175.0" class="small" text-anchor="start">8 partitions</text>
+<line x1="260.0" y1="188.0" x2="260.0" y2="473.0" stroke="#e2e5e8" stroke-width="1"/>
+<text x="260.0" y="494.0" class="small muted" text-anchor="middle">0.03</text>
+<line x1="352.7" y1="188.0" x2="352.7" y2="473.0" stroke="#e2e5e8" stroke-width="1"/>
+<text x="352.7" y="494.0" class="small muted" text-anchor="middle">0.05</text>
+<line x1="478.5" y1="188.0" x2="478.5" y2="473.0" stroke="#e2e5e8" stroke-width="1"/>
+<text x="478.5" y="494.0" class="small muted" text-anchor="middle">0.1</text>
+<line x1="604.2" y1="188.0" x2="604.2" y2="473.0" stroke="#e2e5e8" stroke-width="1"/>
+<text x="604.2" y="494.0" class="small muted" text-anchor="middle">0.2</text>
+<line x1="730.0" y1="188.0" x2="730.0" y2="473.0" stroke="#e2e5e8" stroke-width="1"/>
+<text x="730.0" y="494.0" class="small muted" text-anchor="middle">0.4</text>
+<text x="248.0" y="205.0" class="small" text-anchor="end">Badges (10 000)</text>
+<line x1="528.3" y1="200.0" x2="504.4" y2="200.0" stroke="#bcc4ca" stroke-width="3"/>
+<circle cx="528.3" cy="200.0" r="6" fill="#d85b50"/>
+<circle cx="504.4" cy="200.0" r="6" fill="#168c83"/>
+<text x="537.3" y="205.0" class="small" text-anchor="start">×1.14</text>
+<text x="248.0" y="242.0" class="small" text-anchor="end">Comments (10 000)</text>
+<line x1="516.8" y1="237.0" x2="498.7" y2="237.0" stroke="#bcc4ca" stroke-width="3"/>
+<circle cx="516.8" cy="237.0" r="6" fill="#d85b50"/>
+<circle cx="498.7" cy="237.0" r="6" fill="#168c83"/>
+<text x="525.8" y="242.0" class="small" text-anchor="start">×1.10</text>
+<text x="248.0" y="279.0" class="small" text-anchor="end">PostHistory (10 000)</text>
+<line x1="577.6" y1="274.0" x2="596.1" y2="274.0" stroke="#bcc4ca" stroke-width="3"/>
+<circle cx="577.6" cy="274.0" r="6" fill="#d85b50"/>
+<circle cx="596.1" cy="274.0" r="6" fill="#168c83"/>
+<text x="605.1" y="279.0" class="small" text-anchor="start">×0.90</text>
+<text x="248.0" y="316.0" class="small" text-anchor="end">PostLinks (5 024)</text>
+<line x1="486.9" y1="311.0" x2="495.9" y2="311.0" stroke="#bcc4ca" stroke-width="3"/>
+<circle cx="486.9" cy="311.0" r="6" fill="#d85b50"/>
+<circle cx="495.9" cy="311.0" r="6" fill="#168c83"/>
+<text x="504.9" y="316.0" class="small" text-anchor="start">×0.95</text>
+<text x="248.0" y="353.0" class="small" text-anchor="end">Posts (10 000)</text>
+<line x1="548.5" y1="348.0" x2="625.5" y2="348.0" stroke="#bcc4ca" stroke-width="3"/>
+<circle cx="548.5" cy="348.0" r="6" fill="#d85b50"/>
+<circle cx="625.5" cy="348.0" r="6" fill="#168c83"/>
+<text x="634.5" y="353.0" class="small" text-anchor="start">×0.65</text>
+<text x="248.0" y="390.0" class="small" text-anchor="end">Tags (4 349)</text>
+<line x1="405.9" y1="385.0" x2="373.0" y2="385.0" stroke="#bcc4ca" stroke-width="3"/>
+<circle cx="405.9" cy="385.0" r="6" fill="#d85b50"/>
+<circle cx="373.0" cy="385.0" r="6" fill="#168c83"/>
+<text x="414.9" y="390.0" class="small" text-anchor="start">×1.20</text>
+<text x="248.0" y="427.0" class="small" text-anchor="end">Users (10 000)</text>
+<line x1="545.6" y1="422.0" x2="548.4" y2="422.0" stroke="#bcc4ca" stroke-width="3"/>
+<circle cx="545.6" cy="422.0" r="6" fill="#d85b50"/>
+<circle cx="548.4" cy="422.0" r="6" fill="#168c83"/>
+<text x="557.4" y="427.0" class="small" text-anchor="start">×0.99</text>
+<text x="248.0" y="464.0" class="small" text-anchor="end">Votes (10 000)</text>
+<line x1="517.2" y1="459.0" x2="514.6" y2="459.0" stroke="#bcc4ca" stroke-width="3"/>
+<circle cx="517.2" cy="459.0" r="6" fill="#d85b50"/>
+<circle cx="514.6" cy="459.0" r="6" fill="#168c83"/>
+<text x="526.2" y="464.0" class="small" text-anchor="start">×1.01</text>
+<text x="495.0" y="535.0" class="small muted" text-anchor="middle">Temps (ms), échelle logarithmique</text>
+<rect x="820" y="115" width="710" height="445" rx="9" class="panel"/>
+<text x="1175.0" y="149.0" class="label" text-anchor="middle">Insertion d’un document (médiane, ms)</text>
+<circle cx="1250.0" cy="170.0" r="6" fill="#d85b50"/>
+<text x="1264.0" y="175.0" class="small" text-anchor="start">Sans partition</text>
+<circle cx="1385.0" cy="170.0" r="6" fill="#168c83"/>
+<text x="1399.0" y="175.0" class="small" text-anchor="start">8 partitions</text>
+<line x1="1010.0" y1="188.0" x2="1010.0" y2="473.0" stroke="#e2e5e8" stroke-width="1"/>
+<text x="1010.0" y="494.0" class="small muted" text-anchor="middle">1</text>
+<line x1="1080.7" y1="188.0" x2="1080.7" y2="473.0" stroke="#e2e5e8" stroke-width="1"/>
+<text x="1080.7" y="494.0" class="small muted" text-anchor="middle">2</text>
+<line x1="1174.3" y1="188.0" x2="1174.3" y2="473.0" stroke="#e2e5e8" stroke-width="1"/>
+<text x="1174.3" y="494.0" class="small muted" text-anchor="middle">5</text>
+<line x1="1245.0" y1="188.0" x2="1245.0" y2="473.0" stroke="#e2e5e8" stroke-width="1"/>
+<text x="1245.0" y="494.0" class="small muted" text-anchor="middle">10</text>
+<line x1="1315.7" y1="188.0" x2="1315.7" y2="473.0" stroke="#e2e5e8" stroke-width="1"/>
+<text x="1315.7" y="494.0" class="small muted" text-anchor="middle">20</text>
+<line x1="1409.3" y1="188.0" x2="1409.3" y2="473.0" stroke="#e2e5e8" stroke-width="1"/>
+<text x="1409.3" y="494.0" class="small muted" text-anchor="middle">50</text>
+<line x1="1480.0" y1="188.0" x2="1480.0" y2="473.0" stroke="#e2e5e8" stroke-width="1"/>
+<text x="1480.0" y="494.0" class="small muted" text-anchor="middle">100</text>
+<text x="998.0" y="205.0" class="small" text-anchor="end">Badges (10 000)</text>
+<line x1="1359.3" y1="200.0" x2="1192.1" y2="200.0" stroke="#bcc4ca" stroke-width="3"/>
+<circle cx="1359.3" cy="200.0" r="6" fill="#d85b50"/>
+<circle cx="1192.1" cy="200.0" r="6" fill="#168c83"/>
+<text x="1368.3" y="205.0" class="small" text-anchor="start">×5.1</text>
+<text x="998.0" y="242.0" class="small" text-anchor="end">Comments (10 000)</text>
+<line x1="1403.7" y1="237.0" x2="1199.9" y2="237.0" stroke="#bcc4ca" stroke-width="3"/>
+<circle cx="1403.7" cy="237.0" r="6" fill="#d85b50"/>
+<circle cx="1199.9" cy="237.0" r="6" fill="#168c83"/>
+<text x="1412.7" y="242.0" class="small" text-anchor="start">×7.4</text>
+<text x="998.0" y="279.0" class="small" text-anchor="end">PostHistory (10 000)</text>
+<line x1="1383.2" y1="274.0" x2="1207.1" y2="274.0" stroke="#bcc4ca" stroke-width="3"/>
+<circle cx="1383.2" cy="274.0" r="6" fill="#d85b50"/>
+<circle cx="1207.1" cy="274.0" r="6" fill="#168c83"/>
+<text x="1392.2" y="279.0" class="small" text-anchor="start">×5.6</text>
+<text x="998.0" y="316.0" class="small" text-anchor="end">PostLinks (5 024)</text>
+<line x1="1325.6" y1="311.0" x2="1127.5" y2="311.0" stroke="#bcc4ca" stroke-width="3"/>
+<circle cx="1325.6" cy="311.0" r="6" fill="#d85b50"/>
+<circle cx="1127.5" cy="311.0" r="6" fill="#168c83"/>
+<text x="1334.6" y="316.0" class="small" text-anchor="start">×7.0</text>
+<text x="998.0" y="353.0" class="small" text-anchor="end">Posts (10 000)</text>
+<line x1="1343.4" y1="348.0" x2="1184.5" y2="348.0" stroke="#bcc4ca" stroke-width="3"/>
+<circle cx="1343.4" cy="348.0" r="6" fill="#d85b50"/>
+<circle cx="1184.5" cy="348.0" r="6" fill="#168c83"/>
+<text x="1352.4" y="353.0" class="small" text-anchor="start">×4.7</text>
+<text x="998.0" y="390.0" class="small" text-anchor="end">Tags (4 349)</text>
+<line x1="1291.0" y1="385.0" x2="1128.2" y2="385.0" stroke="#bcc4ca" stroke-width="3"/>
+<circle cx="1291.0" cy="385.0" r="6" fill="#d85b50"/>
+<circle cx="1128.2" cy="385.0" r="6" fill="#168c83"/>
+<text x="1300.0" y="390.0" class="small" text-anchor="start">×4.9</text>
+<text x="998.0" y="427.0" class="small" text-anchor="end">Users (10 000)</text>
+<line x1="1390.7" y1="422.0" x2="1198.1" y2="422.0" stroke="#bcc4ca" stroke-width="3"/>
+<circle cx="1390.7" cy="422.0" r="6" fill="#d85b50"/>
+<circle cx="1198.1" cy="422.0" r="6" fill="#168c83"/>
+<text x="1399.7" y="427.0" class="small" text-anchor="start">×6.6</text>
+<text x="998.0" y="464.0" class="small" text-anchor="end">Votes (10 000)</text>
+<line x1="1381.9" y1="459.0" x2="1216.1" y2="459.0" stroke="#bcc4ca" stroke-width="3"/>
+<circle cx="1381.9" cy="459.0" r="6" fill="#d85b50"/>
+<circle cx="1216.1" cy="459.0" r="6" fill="#168c83"/>
+<text x="1390.9" y="464.0" class="small" text-anchor="start">×5.1</text>
+<text x="1245.0" y="535.0" class="small muted" text-anchor="middle">Temps (ms), échelle logarithmique</text>
+<rect x="70" y="585" width="1460" height="445" rx="9" class="panel"/>
+<text x="800.0" y="619.0" class="label" text-anchor="middle">Coût initial de création des partitions (médiane, ms)</text>
+<line x1="300.0" y1="635.0" x2="300.0" y2="929.0" stroke="#e2e5e8" stroke-width="1"/>
+<text x="300.0" y="952.0" class="small muted" text-anchor="middle">0</text>
+<line x1="528.0" y1="635.0" x2="528.0" y2="929.0" stroke="#e2e5e8" stroke-width="1"/>
+<text x="528.0" y="952.0" class="small muted" text-anchor="middle">100</text>
+<line x1="756.0" y1="635.0" x2="756.0" y2="929.0" stroke="#e2e5e8" stroke-width="1"/>
+<text x="756.0" y="952.0" class="small muted" text-anchor="middle">200</text>
+<line x1="984.0" y1="635.0" x2="984.0" y2="929.0" stroke="#e2e5e8" stroke-width="1"/>
+<text x="984.0" y="952.0" class="small muted" text-anchor="middle">300</text>
+<line x1="1212.0" y1="635.0" x2="1212.0" y2="929.0" stroke="#e2e5e8" stroke-width="1"/>
+<text x="1212.0" y="952.0" class="small muted" text-anchor="middle">400</text>
+<line x1="1440.0" y1="635.0" x2="1440.0" y2="929.0" stroke="#e2e5e8" stroke-width="1"/>
+<text x="1440.0" y="952.0" class="small muted" text-anchor="middle">500</text>
+<text x="285.0" y="650.0" class="small" text-anchor="end">Badges (10 000)</text>
+<rect x="300" y="633" width="510.1" height="24" rx="3" fill="#e39a32"/>
+<text x="818.1" y="650.0" class="small" text-anchor="start">224 ms</text>
+<text x="285.0" y="687.0" class="small" text-anchor="end">Comments (10 000)</text>
+<rect x="300" y="670" width="573.7" height="24" rx="3" fill="#e39a32"/>
+<text x="881.7" y="687.0" class="small" text-anchor="start">252 ms</text>
+<text x="285.0" y="724.0" class="small" text-anchor="end">PostHistory (10 000)</text>
+<rect x="300" y="707" width="681.1" height="24" rx="3" fill="#e39a32"/>
+<text x="989.1" y="724.0" class="small" text-anchor="start">299 ms</text>
+<text x="285.0" y="761.0" class="small" text-anchor="end">PostLinks (5 024)</text>
+<rect x="300" y="744" width="370.7" height="24" rx="3" fill="#e39a32"/>
+<text x="678.7" y="761.0" class="small" text-anchor="start">163 ms</text>
+<text x="285.0" y="798.0" class="small" text-anchor="end">Posts (10 000)</text>
+<rect x="300" y="781" width="647.2" height="24" rx="3" fill="#e39a32"/>
+<text x="955.2" y="798.0" class="small" text-anchor="start">284 ms</text>
+<text x="285.0" y="835.0" class="small" text-anchor="end">Tags (4 349)</text>
+<rect x="300" y="818" width="252.0" height="24" rx="3" fill="#e39a32"/>
+<text x="560.0" y="835.0" class="small" text-anchor="start">111 ms</text>
+<text x="285.0" y="872.0" class="small" text-anchor="end">Users (10 000)</text>
+<rect x="300" y="855" width="940.9" height="24" rx="3" fill="#e39a32"/>
+<text x="1248.9" y="872.0" class="small" text-anchor="start">413 ms</text>
+<text x="285.0" y="909.0" class="small" text-anchor="end">Votes (10 000)</text>
+<rect x="300" y="892" width="548.5" height="24" rx="3" fill="#e39a32"/>
+<text x="856.5" y="909.0" class="small" text-anchor="start">241 ms</text>
+<text x="870.0" y="990.0" class="small muted" text-anchor="middle">Temps de création des partitions</text>
+<text x="800.0" y="1070.0" class="small muted" text-anchor="middle">Lectures : scénario « dernier id ». Insertions : incluent vérification d’unicité et mise à jour de l’index.</text>
+<text x="800.0" y="1096.0" class="small muted" text-anchor="middle">5 mesures (médiane) ; création de partitions : 3 mesures. Indexation B-tree sur id exclue du temps de création des partitions.</text>
+<text x="800.0" y="1122.0" class="small muted" text-anchor="middle">Tags : 4 349 documents ; PostLinks : 5 024 ; autres fichiers plafonnés à 10 000.</text>
+</svg>

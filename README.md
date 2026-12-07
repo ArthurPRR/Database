@@ -203,6 +203,35 @@ Run the test suite with:
 python3 -m unittest discover -s tests -v
 ```
 
+## Performance benchmarks
+
+`src/benchmark_index.py` compares reads and inserts with and without B-tree indexes.
+The index is built outside the timed insert operation. `src/benchmark_partitioning.py`
+compares reads and inserts with and without hash partitioning on `id`, with a
+B-tree index on `id` enabled in both configurations. Partition creation is
+timed separately; B-tree index creation is excluded from the read and insert
+timings.
+
+Run one XML file per command to keep results identifiable. For example:
+
+```bash
+python3 src/benchmark_index.py data-test/Badges.xml \
+  --fields UserId Name Class \
+  --sizes 100 1000 10000 \
+  --workdir /tmp/jsonl-index-benchmark \
+  --output results/benchmark_index_badges.csv
+
+python3 src/benchmark_partitioning.py data-test/Badges.xml \
+  --partition-count 8 \
+  --sizes 100 1000 10000 \
+  --workdir /tmp/jsonl-partition-benchmark \
+  --output results/benchmark_partition_badges.csv
+```
+
+Both scripts report median, p90, and minimum times, and check that measured
+reads and inserts return the expected documents. Smaller runs can be used
+while developing; the default maximum size is 100000 documents.
+
 ## Import XML files
 
 The importer accepts XML files containing `<row ... />` elements, such as
